@@ -1762,3 +1762,13 @@ html:has(#asBar:not([hidden])) .sc-tbl thead>tr>*{top:calc(var(--top-h,68px) + 6
 .leadopt[disabled]{cursor:default;opacity:.62}
 /* the phones stop: how many were requested and how many came */
 .rt-phones{margin:2px 0 10px;font-size:14px;font-weight:600;color:inherit}
+.rt-signup.miss{color:var(--signal)}
+.rt-files{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:6px}
+.rt-files li{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:40px;font-size:14px}
+.rt-files a{color:var(--porcelain)}
+#fsFields .field[hidden]{display:none}
+.rt-sheet-h{margin:26px 0 4px;padding-top:14px;border-top:1px solid var(--rule);font-size:17px;font-weight:600;color:var(--porcelain)}
+#fsFields>.rt-sheet-h:first-child{margin-top:4px;padding-top:0;border-top:0}
+.rt-jobs>.hint{margin:0 0 6px}
+.rt-jobs .chipset{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.rt-jobs .chipset .pick{min-height:40px;padding:0;justify-content:center;font-size:13px}

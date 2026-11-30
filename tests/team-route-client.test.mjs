@@ -150,7 +150,7 @@ test('the route says how many phones were requested and how many came, and the r
   assert.equal(stopControls(route([D, D, D, D, D, W], { site: { id: 's_1', installed: '2026-11-20T15:00:00Z' } }), 4, 'self').request, false);
   assert.equal(stopControls(route([D, D, D, D, W, L], { site: { id: 's_1', legacy: true } }), 4, 'self').request, false);
   assert.equal(stopControls(route([D, D, D, N, L, L]), 4, 'self').request, false, 'no site yet');
-  assert.deepEqual(Object.keys(stopControls(route([N, L, L, L, L, L]), 0, 'self')).sort(), ['docs', 'install', 'log', 'openSite', 'practice', 'request']);
+  assert.deepEqual(Object.keys(stopControls(route([N, L, L, L, L, L]), 0, 'self')).sort(), ['docs', 'install', 'log', 'openSite', 'practice', 'request', 'signup']);
   for (const k of ['route.phones.both', 'route.phones.asked', 'route.phones.came', 'route.btn.request', 'err.phones_count', 'site.form.request']) for (const l of ['es', 'en']) assert.ok(makeT(l)(k) !== k, `${l} ${k}`);
 });
 
@@ -166,4 +166,27 @@ test('the site stop says the advance: requested on a day, or paid on a day, and 
   assert.equal(T('route.advance.paid', { date: '14 nov' }), 'Adelanto pagado el 14 nov');
   assert.equal(E('route.advance.asked', { date: 'Nov 12' }), 'Advance requested on Nov 12');
   assert.equal(E('route.advance.paid', { date: 'Nov 14' }), 'Advance paid on Nov 14');
+});
+
+test('the site stop offers the sign-up sheet once the site is open: to fill in while missing, to correct after', () => {
+  const open = (signup) => route([D, D, D, D, W, L], { site: { id: 's_1', practice: false, installed: null, legacy: false, signup } });
+  assert.equal(stopControls(open(null), 3, 'self').signup, 'fill');
+  assert.equal(stopControls(open({ legalName: 'X S.A.' }), 3, 'self').signup, 'edit');
+  assert.equal(stopControls(open(null), 3, 'view').signup, null, 'view-as writes nothing');
+  assert.equal(stopControls(open(null), 4, 'self').signup, null, 'only on the site stop');
+  assert.equal(stopControls(route([D, D, D, D, W, L], { site: { id: 's_1', legacy: true } }), 3, 'self').signup, null);
+  assert.equal(stopControls(route([D, D, D, N, L, L]), 3, 'self').signup, null, 'no site yet: the open-site form carries the sheet');
+});
+
+test('every word of the sign-up sheet is said in both languages', async () => {
+  const { INDUSTRIES, JOBS, RANGES } = await import('../team/signup-steps.js');
+  const keys = ['signup.title', 'signup.p', 'signup.p.open', 'signup.submit', 'signup.done', 'signup.btn.fill', 'signup.btn.edit', 'signup.line.missing', 'signup.line.done',
+    'signup.h.business', 'signup.h.people', 'signup.h.jobs', 'signup.h.signed', 'signup.legal', 'signup.trading', 'signup.address', 'signup.industry', 'signup.pick', 'signup.work',
+    'signup.owner.name', 'signup.owner.email', 'signup.owner.phone', 'signup.poc.same', 'signup.poc.name', 'signup.poc.email', 'signup.poc.phone', 'signup.jobs.hint',
+    'signup.workers', 'signup.hours', 'signup.weeks', 'signup.signed',
+    ...INDUSTRIES.map((k) => `signup.ind.${k}`), ...JOBS.map((k) => `signup.job.${k}`), ...RANGES.map((k) => `signup.range.${k}`),
+    'agreement.line.missing', 'agreement.line', 'agreement.line.one', 'agreement.add', 'agreement.add.more', 'agreement.file', 'agreement.photo', 'agreement.remove', 'agreement.removed', 'agreement.done', 'agreement.sending',
+    'err.file_kind', 'err.too_big_pdf', 'err.too_many_files',
+    ...['legal', 'trading', 'city', 'address', 'industry', 'work', 'owner_name', 'owner_email', 'owner_phone', 'poc_same', 'poc_name', 'poc_email', 'poc_phone', 'jobs', 'workers', 'hours', 'weeks', 'signed'].map((k) => `err.signup_${k}`)];
+  for (const k of keys) for (const l of ['es', 'en']) assert.ok(makeT(l)(k) !== k, `${l} ${k}`);
 });

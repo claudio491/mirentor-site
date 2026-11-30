@@ -36,11 +36,13 @@ const PRACTICE = { 1: 'contract_sent', 2: 'contract_signed', 4: 'phones', 5: 'in
  *  done from here, only on the practice rep's own route and only on the stop that waits on a manager. */
 export function stopControls(route, i, mode) {
   const s = route.stops[i], current = i === route.at, write = mode !== 'view';
-  const out = { log: null, docs: false, openSite: false, install: null, practice: null, request: false };
+  const out = { log: null, docs: false, openSite: false, install: null, practice: null, request: false, signup: null };
   if (!s) return out;
   // "Cambiar pedido": how many phones the site needs, on the phones stop, while the site is not installed
   out.request = write && i === 4 && !!route.site && !route.site.installed && !route.site.legacy;
   out.docs = current && (i === 1 || i === 2);
+  // the site's sign-up sheet (F-02a), on the site stop once the site is open: 'fill' while it is missing, 'edit' after
+  out.signup = write && i === 3 && !!route.site && !route.site.legacy ? (route.site.signup ? 'edit' : 'fill') : null;
   // once confirmed, the install is only looked at
   if (i === 5 && route.site && s.status !== 'later') out.install = write && s.status !== 'done' ? 'open' : 'view';
   if (!current) return out;

@@ -12,6 +12,8 @@ import { actingMode, readOnlyIn } from './practice-steps.js';
 import { docsAt } from './docs-steps.js';
 import { paintArt } from './art-lead.js';
 import { leadArt } from './craft-steps.js';
+import { INDUSTRIES, JOBS, RANGES, signupOf, signupStart } from './signup-steps.js';
+import { shrink } from './shrink.js';
 
 const DEAL = [0, 1, 2], SITE = [3, 4, 5];   // the contract's stops, then the site's
 
@@ -145,6 +147,12 @@ export function createRoute({ api, S, errText, adopt, renderAll, setTab, openLog
     if (ctl.request) out.push(h('button', { class: 'btn wide', type: 'button', text: t('route.btn.request'), onclick: () => requestForm(r) }));
     if (ctl.log) out.push(h('button', { class: 'btn primary wide', type: 'button', text: t(`route.btn.${ctl.log}`), onclick: () => openLog({ lead: r.lead, kind: ctl.log, from: 'route' }) }));
     if (ctl.openSite) out.push(h('button', { class: 'btn primary wide', type: 'button', text: t('route.btn.site'), onclick: () => siteForm(r) }));
+    // the site's sign-up sheet: a line that says whether it is complete, and the way to fill it in or correct it
+    if (ctl.signup) {
+      out.push(h('p', { class: `rt-phones rt-signup${ctl.signup === 'fill' ? ' miss' : ''}`, text: t(ctl.signup === 'fill' ? 'signup.line.missing' : 'signup.line.done') }));
+      out.push(h('button', { class: ctl.signup === 'fill' ? 'btn primary wide' : 'btn wide', type: 'button', text: t(`signup.btn.${ctl.signup}`), onclick: () => signupForm(r) }));
+      out.push(...agreementNodes(r));
+    }
     if (ctl.practice) out.push(h('button', { class: 'btn primary wide rt-prac', type: 'button', text: t(`route.btn.${ctl.practice}`), onclick: (e) => practiceMove(e.currentTarget, r, ctl.practice) }));
     if (ctl.install) out.push(h('button', { class: ctl.install === 'open' && r.stops[i].status === 'now' ? 'btn primary wide' : 'btn wide', type: 'button', text: t(ctl.install === 'open' ? 'route.btn.install' : 'route.btn.install.view'), onclick: () => openInstall(r.site.id, 'route') }));
     if (out.length > (ph ? 1 : 0) + (adv ? 1 : 0)) out.push(h('p', { class: 'formerr', role: 'alert', hidden: true }));
@@ -176,24 +184,115 @@ export function createRoute({ api, S, errText, adopt, renderAll, setTab, openLog
     });
   }
 
-  /** "Abrir el sitio": the name comes from the business; the city, the eligible workers and the coordinator are typed.
-   *  The id is made when the form opens: sending it twice opens one site. */
-  function siteForm(r) {
+  /** The rep's day, yyyy-mm-dd: the latest day a signature can carry. */
+  const todayOf = () => new Intl.DateTimeFormat('en-CA', { timeZone: tz() || 'America/Panama', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+
+  /** What the app already knows of the business, for the sheet to start from: read from its card, and nothing when the
+   *  card cannot be read (the form then starts from the business's name and the rep's city). */
+  async function knownOf(r) {
+    const known = { name: r.lead.name, city: (r.site && r.site.city) || S.me.me.city || '', eligible: r.site && r.site.eligible,
+      signedOn: r.contract && r.contract.signed ? todayIn(r.contract.signed) : '' };
+    try {
+      const res = await api('GET', `biz/${encodeURIComponent(r.lead.id)}`);
+      const b = res && res.biz, l = (b && b.lead) || {};
+      if (b) Object.assign(known, { city: known.city || b.city || '', address: l.address || '', contact: b.contact || '', phone: b.phone || '', email: l.email || '' });
+    } catch { /* the card is a help, not a need */ }
+    return known;
+  }
+  const todayIn = (iso) => new Intl.DateTimeFormat('en-CA', { timeZone: tz() || 'America/Panama', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
+
+  /** A row of tap choices that answers one field: a hidden input holds the value, so the sheet reads it like any field. */
+  function choiceRow(name, label, options, value) {
+    const input = h('input', { type: 'hidden', value: value || '' });
+    const buttons = options.map((o) => h('button', { class: 'pick', type: 'button', 'aria-pressed': String(o.value === value), text: o.label,
+      onclick: (e) => { input.value = o.value; for (const b of buttons) b.setAttribute('aria-pressed', String(b === e.currentTarget)); input.dispatchEvent(new Event('change')); } }));
+    return h('div', { class: 'field', 'data-name': name, 'data-type': 'choice', role: 'group', 'aria-label': label }, h('span', { class: 'label', text: label }), input, h('div', { class: 'chipset' }, buttons));
+  }
+
+  /** The sign-up sheet (F-02a): the business, its owner and point of contact, the jobs and the time it can record, and the
+   *  day the agreement was signed. `open` adds how many phones it needs and opens the site with it; without it, the sheet
+   *  of a site already open is filled in or corrected. The id is made when the form opens: sending it twice opens one site. */
+  async function sheetForm(r, { open }) {
+    const v0 = signupStart(r.site && r.site.signup, await knownOf(r));
     const siteId = `s_${newId()}`;
-    const dlg = formSheet({ title: t('route.site.title'), intro: t('route.site.p', { name: r.lead.name }), submit: t('route.btn.site'),
-      fields: [{ name: 'city', label: t('site.form.city'), value: S.me.me.city || '', max: 60 },
-        { name: 'eligible', type: 'number', label: t('site.form.eligible'), hint: t('site.form.eligible.hint') },
-        { name: 'request', type: 'number', label: t('site.form.request'), hint: t('site.form.request.hint') },
-        { name: 'coordName', label: t('site.form.coord.name'), max: 80 }, { name: 'coordPhone', type: 'tel', label: t('site.form.coord.phone'), max: 30 }],
-      onSubmit: async (v) => { took(await write('POST', 'route/site', openSiteBody(v, siteId, r.lead.id)), 'route.site.done'); } });
-    // "Teléfonos que necesita" follows the eligible workers typed (at most 500), until the rep types it
-    const eligible = $('[data-name="eligible"] input', dlg), request = $('[data-name="request"] input', dlg);
-    if (eligible && request) {
+    const f = (name, label, extra = {}) => ({ name, label, value: v0[name] || '', max: 120, ...extra });
+    const fields = [
+      f('legalName', t('signup.legal')), f('tradingName', t('signup.trading')), f('city', t('site.form.city'), { max: 60 }),
+      f('address', t('signup.address'), { max: 200 }),
+      { name: 'industry', type: 'select', label: t('signup.industry'), value: v0.industry, options: [{ value: '', label: t('signup.pick') }, ...INDUSTRIES.map((k) => ({ value: k, label: t(`signup.ind.${k}`) }))] },
+      f('work', t('signup.work'), { max: 160, hint: t('signup.work.hint') }),
+      f('ownerName', t('signup.owner.name'), { max: 80 }), f('ownerEmail', t('signup.owner.email'), { type: 'email', lower: true }), f('ownerPhone', t('signup.owner.phone'), { type: 'tel', max: 30 }),
+      f('pocName', t('signup.poc.name'), { max: 80 }), f('pocEmail', t('signup.poc.email'), { type: 'email', lower: true }), f('pocPhone', t('signup.poc.phone'), { type: 'tel', max: 30 }),
+      f('workers', t('signup.workers'), { type: 'number' }), f('hoursWeek', t('signup.hours'), { type: 'number', hint: t('signup.hours.hint') }), f('weeks', t('signup.weeks'), { type: 'number' }),
+      ...(open ? [{ name: 'request', type: 'number', label: t('site.form.request'), hint: t('site.form.request.hint'), value: v0.workers ? String(Math.min(500, Number(v0.workers))) : '' }] : []),
+      f('signedOn', t('signup.signed'), { type: 'date' }),
+    ];
+    const dlg = formSheet({ title: t(open ? 'route.site.title' : 'signup.title'), intro: t(open ? 'signup.p.open' : 'signup.p', { name: r.lead.name }), submit: t(open ? 'route.btn.site' : 'signup.submit'), fields,
+      onSubmit: async (v) => {
+        const signup = signupOf(v, todayOf());
+        if (open) took(await write('POST', 'route/site', { ...openSiteBody({ request: v.request }, siteId, r.lead.id), signup }), 'route.site.done');
+        else took(await write('POST', 'route/signup', { lead: r.lead.id, signup }), 'signup.done');
+      } });
+    const box = $('#fsFields', dlg), at = (name) => $(`[data-name="${name}"]`, box);
+    // the sections, and the two rows of tap choices: is the owner the point of contact, and the job mix
+    const head = (key) => h('p', { class: 'rt-sheet-h', text: t(key) });
+    at('legalName').before(head('signup.h.business'));
+    at('ownerName').before(head('signup.h.people'));
+    const same = choiceRow('pocSame', t('signup.poc.same'), [{ value: 'yes', label: t('signup.yes') }, { value: 'no', label: t('signup.no') }], v0.pocSame);
+    at('pocName').before(same);
+    const grid = h('div', { class: 'rt-jobs' }, head('signup.h.jobs'), h('p', { class: 'hint', text: t('signup.jobs.hint') }),
+      ...JOBS.map((k) => choiceRow(`job_${k}`, t(`signup.job.${k}`), RANGES.map((x) => ({ value: x, label: t(`signup.range.${x}`) })), v0[`job_${k}`])));
+    at('workers').before(grid);
+    at('signedOn').before(head('signup.h.signed'));
+    // the point of contact's three questions only when the owner is not the point of contact
+    const pocs = ['pocName', 'pocEmail', 'pocPhone'].map(at);
+    const showPoc = () => { const hide = $('input', same).value !== 'no'; for (const n of pocs) n.hidden = hide; };
+    $('input', same).addEventListener('change', showPoc); showPoc();
+    // "Teléfonos que necesita" follows the workers who will record (at most 500), until the rep types it
+    const workers = $('input', at('workers')), request = open && $('input', at('request'));
+    if (workers && request) {
       let typed = false;
       request.addEventListener('input', () => { typed = true; });
-      eligible.addEventListener('input', () => { const n = Number(eligible.value); if (!typed && /^\d+$/.test(eligible.value.trim()) && n > 0) request.value = String(Math.min(500, n)); });
+      workers.addEventListener('input', () => { const n = Number(workers.value); if (!typed && /^\d+$/.test(workers.value.trim()) && n > 0) request.value = String(Math.min(500, n)); });
     }
+    const signed = $('input', at('signedOn'));
+    if (signed) signed.max = todayOf();
   }
+  /** The signed Site Agreement and Rate Schedule: how many files the site has, each to look at or take off, and the
+   *  way to add more (photos of the pages, or a PDF). Photos are shrunk on the phone; a PDF goes as it is. */
+  function agreementNodes(r) {
+    const files = (r.site && r.site.agreement) || [], siteId = r.site.id;
+    const list = h('ul', { class: 'rt-files' }, files.map((f, i) => h('li', {},
+      h('a', { href: `api/agreement/${encodeURIComponent(siteId)}/${f.v}`, target: '_blank', rel: 'noopener', text: t('agreement.file', { n: i + 1, kind: f.ext === 'pdf' ? 'PDF' : t('agreement.photo') }) }),
+      readOnly() ? null : h('button', { class: 'mini-btn', type: 'button', text: t('agreement.remove'), onclick: (e) => once(e.currentTarget, async () => { try { took(await write('DELETE', `agreement/${encodeURIComponent(siteId)}/${f.v}`), 'agreement.removed'); } catch (err) { toastErr(errText(err)); } }) }))));
+    const input = h('input', { type: 'file', accept: 'image/*,application/pdf', multiple: true, hidden: true, onchange: () => { const picked = [...input.files]; input.value = ''; if (picked.length) sendAgreement(siteId, picked, btn); } });
+    const btn = h('button', { class: files.length ? 'btn wide' : 'btn primary wide', type: 'button', text: t(files.length ? 'agreement.add.more' : 'agreement.add'), onclick: () => input.click() });
+    return [h('p', { class: `rt-phones rt-signup${files.length ? '' : ' miss'}`, text: t(files.length > 1 ? 'agreement.line' : files.length ? 'agreement.line.one' : 'agreement.line.missing', { n: files.length }) }),
+      ...(files.length ? [list] : []), ...(readOnly() ? [] : [input, btn])];
+  }
+  /** The files picked, one after another: a photo shrunk to JPEG, a PDF as it is (refused on the phone when it is over
+   *  the server's limit). The first that fails stops the rest and says why; the ones before it are kept. */
+  async function sendAgreement(siteId, picked, btn) {
+    if (btn.disabled) return;
+    btn.disabled = true; btn.setAttribute('aria-busy', 'true');
+    const said = btn.textContent;
+    let res = null;
+    try {
+      for (const [i, file] of picked.entries()) {
+        btn.textContent = t('agreement.sending', { n: i + 1, of: picked.length });
+        const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+        if (pdf && file.size > 5 * 1024 * 1024) throw Object.assign(new Error('too_big_pdf'), { code: 'too_big_pdf' });
+        const blob = pdf ? file : await shrink(file, { maxSide: 2200, maxBytes: 1500 * 1024 });
+        res = await write('PUT', `agreement/${encodeURIComponent(siteId)}`, blob);
+      }
+      took(res, 'agreement.done');
+    } catch (e) {
+      if (res) took(res, null);
+      toastErr(errText(e));
+    } finally { btn.disabled = false; btn.removeAttribute('aria-busy'); btn.textContent = said; }
+  }
+  const siteForm = (r) => sheetForm(r, { open: true });
+  const signupForm = (r) => sheetForm(r, { open: false });
   /** "Cambiar pedido": how many phones the site needs, from 1 to 500. */
   function requestForm(r) {
     formSheet({ title: t('site.act.request'), intro: r.lead.name, submit: t('site.phones.submit'),
