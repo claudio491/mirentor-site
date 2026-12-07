@@ -133,9 +133,9 @@ test('record.csv has one line per worker and phone with consent and is refused t
   const rows = r.text.trim().split('\n');
   assert.equal(rows[0], HEADER);
   assert.equal(rows.length, 4, r.text);
-  assert.equal(rows[1], `"'=HYPERLINK(""http://x"",""clic"")","p1@equipo.test","2026-11-16","v1","${IMEI_A}","2026-11-16","2026-11-16","${W1}","${API}/consent/${W1}",""`);
+  assert.equal(rows[1], `"'=HYPERLINK(""http://x"",""clic"")","p1@equipo.test","2026-11-16","d15","${IMEI_A}","2026-11-16","2026-11-16","${W1}","${API}/consent/${W1}",""`);
   assert.ok(rows[2].endsWith(`"${IMEI_B}","2026-11-16","","${W1}","${API}/consent/${W1}",""`), rows[2]);
-  assert.equal(rows[3], `"Persona Sin Telefono","p2@equipo.test","2026-11-16","v1","","","","${W2}","${API}/consent/${W2}",""`);
+  assert.equal(rows[3], `"Persona Sin Telefono","p2@equipo.test","2026-11-16","d15","","","","${W2}","${API}/consent/${W2}",""`);
   const rep = await s.call('GET', `${API}/site/${id}/record.csv`, undefined, { cookie: ana.cookie });
   assert.deepEqual([rep.status, rep.json.error], [403, 'manager_only']);
   const none = await s.call('GET', `${API}/site/${id}/record.csv`);

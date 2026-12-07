@@ -41,7 +41,7 @@ test('Taller Gomez S.A. finds Taller Gómez, of the city only, five at most', as
   assert.deepEqual(similarLeads(mixed, 'Taller Luna', 'Panama City', { practice: true }).map((l) => l.id), ['B']);
 });
 
-test('a new business takes the list\'s spelling of its zone; a worker may have no email, said on purpose', async (t) => {
+test('a new business takes the list\'s spelling of its zone; a worker on a new site needs a personal email (7 Dec 2026)', async (t) => {
   const s = await start(); t.after(() => s.srv.close());
   const a = await s.admin(), mario = await s.addRep(a.cookie, 'mario');
   assert.equal((await s.call('PUT', `${API}/leads`, [{ id: 'PA-0001', company: 'Taller Uno', city: 'Panama City', zone: 'San Miguelito', stage: 'New' }], B)).status, 200);
@@ -61,21 +61,18 @@ test('a new business takes the list\'s spelling of its zone; a worker may have n
     assert.deepEqual([bad.status, bad.json.error], want, JSON.stringify(body));
   }
   assert.equal(s.lines().length, before);
+  // "No tiene correo" is no longer taken on a site installed through the app: the worker gets a Google account first.
   r = await add({ id: 'w_noemail-0001', email: '', noEmail: true });
-  assert.equal(r.status, 200, r.text);
-  const ev = s.lines().at(-1);
-  assert.deepEqual([ev.type, ev.email, ev.noEmail], ['worker.added', '', true]);
-  assert.deepEqual([r.json.workers[0].email, r.json.workers[0].noEmail], ['', true]);
+  assert.deepEqual([r.status, r.json.error], [400, 'email']);
+  assert.equal(s.lines().length, before);
+  // A given email wins over it, as before.
   r = await add({ id: 'w_noemail-0002', email: 'ana@x.com', noEmail: true });
   assert.equal(r.status, 200, r.text);
   assert.deepEqual([s.lines().at(-1).email, 'noEmail' in s.lines().at(-1)], ['ana@x.com', false]);
-  assert.equal(r.json.workers[1].noEmail, false);
-  // an edit says it too: an email given later drops it
-  r = await s.call('POST', `${API}/worker/w_noemail-0001/edit`, { name: 'Ana Ruiz', email: 'ana.ruiz@x.com' }, { cookie: mario.cookie });
-  assert.equal(r.status, 200, r.text);
-  assert.deepEqual([r.json.workers[0].email, r.json.workers[0].noEmail], ['ana.ruiz@x.com', false]);
-  r = await s.call('POST', `${API}/worker/w_noemail-0001/edit`, { name: 'Ana Ruiz', email: '', noEmail: true }, { cookie: mario.cookie });
-  assert.deepEqual([r.status, r.json.workers[0].email, r.json.workers[0].noEmail], [200, '', true]);
-  const edit = await s.call('POST', `${API}/worker/w_noemail-0001/edit`, { name: 'Ana Ruiz', email: '' }, { cookie: mario.cookie });
+  assert.equal(r.json.workers[0].noEmail, false);
+  // an edit cannot take the email away either
+  r = await s.call('POST', `${API}/worker/w_noemail-0002/edit`, { name: 'Ana Ruiz', email: '', noEmail: true }, { cookie: mario.cookie });
+  assert.deepEqual([r.status, r.json.error], [400, 'email']);
+  const edit = await s.call('POST', `${API}/worker/w_noemail-0002/edit`, { name: 'Ana Ruiz', email: '' }, { cookie: mario.cookie });
   assert.deepEqual([edit.status, edit.json.error], [400, 'email']);
 });

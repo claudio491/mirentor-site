@@ -31,12 +31,12 @@ test('the phone route answers consent_first until a consent photo is on file', a
   assert.deepEqual([early.status, early.json.error], [409, 'consent_first']);
   assert.equal(s.lines().some((e) => e.type === 'worker.phone'), false);
   assert.equal((await upload(W1)).status, 200);
-  assert.equal(s.lines().find((e) => e.type === 'worker.consent').form, 'v1');
+  assert.equal(s.lines().find((e) => e.type === 'worker.consent').form, 'd15');
   assert.equal((await phone(W1, IMEI_A)).status, 200);
   const got = await s.call('GET', `${API}/install/${siteId}`, undefined, { cookie: ana.cookie });
   assert.equal(got.json.workers[0].imei, IMEI_A);
   assert.equal(got.json.workers[0].status, 'no_clip');
-  assert.equal(got.json.workers[0].consent.form, 'v1');
+  assert.equal(got.json.workers[0].consent.form, 'd15');
 });
 
 test('a consent upload that is not an image is refused and nothing is appended', async (t) => {
@@ -239,7 +239,7 @@ test('a manager or admin runs every install write on a site whose rep is someone
   assert.equal(mgr.status, 200);
   for (const [who, cookie, wid, imei] of [[mgr.json.id, 'who=mara%40equipo.test', W1, IMEI_A], [a.id, a.cookie, W2, IMEI_B]]) {
     const before = s.lines().length;
-    assert.equal((await s.call('POST', `${API}/install/${siteId}/workers`, { id: wid, name: 'Persona Prueba', email: 'pp@equipo.test', phone: true }, { cookie })).status, 200);
+    assert.equal((await s.call('POST', `${API}/install/${siteId}/workers`, { id: wid, name: 'Persona Prueba', email: `${wid}@equipo.test`, phone: true }, { cookie })).status, 200);
     assert.equal((await fetch(`${s.url}${API}/worker/${wid}/consent`, { method: 'PUT', headers: { 'content-type': 'image/jpeg', cookie }, body: JPG })).status, 200);
     assert.equal((await s.call('POST', `${API}/worker/${wid}/phone`, { imei }, { cookie })).status, 200);
     assert.equal((await s.call('POST', `${API}/worker/${wid}/clip`, {}, { cookie })).status, 200);

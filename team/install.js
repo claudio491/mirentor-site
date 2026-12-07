@@ -162,7 +162,7 @@ export function createInstall({ api, S, errText, refresh, setTab, hooks = () => 
         const done = !!w.consent;
         setTick($('.inst-tick', li), done, false);
         $('b', li).textContent = w.name;
-        $('small', li).textContent = [done ? t('install.legacy.d.ok') : t('install.d.no_consent'), w.email || (w.noEmail ? t('install.noemail') : null)].filter(Boolean).join(' · ');
+        $('small', li).textContent = [done ? t('install.legacy.d.ok') : t('install.d.no_consent'), w.email || null, w.fixEmail ? t(`install.fix.${w.fixEmail}`) : null].filter(Boolean).join(' · ');
         const tag = $('.inst-tag', li); tag.textContent = done ? t('install.legacy.st.ok') : t('install.st.no_consent'); tag.classList.toggle('ok', done); tag.classList.toggle('miss', !done);
         $('.inst-hit', li).setAttribute('aria-label', t('install.w.open.aria', { name: w.name, state: tag.textContent }));
       });
@@ -226,7 +226,9 @@ export function createInstall({ api, S, errText, refresh, setTab, hooks = () => 
         const done = isDone(w.status), was = li.dataset.st;
         setTick($('.inst-tick', li), done, w.id === nowId);
         $('b', li).textContent = w.name;
-        $('small', li).textContent = [t(`install.d.${w.status}`, { imei: tail(w.imei) }), w.noEmail ? t('install.noemail') : null].filter(Boolean).join(' · ');   // "Sin correo" where the email would be
+        // A worker filed before the personal-email rule (7 Dec 2026) says what is still missing: their own email.
+        $('small', li).textContent = [t(`install.d.${w.status}`, { imei: tail(w.imei) }), w.fixEmail ? t(`install.fix.${w.fixEmail}`) : null].filter(Boolean).join(' · ');
+        li.classList.toggle('fix', !!w.fixEmail);
         const tag = $('.inst-tag', li);
         tag.textContent = t(statusKey(w.status)); tag.classList.toggle('ok', done); tag.classList.toggle('miss', !done);
         if (was && was !== w.status && !isQuiet()) lock(tag);
@@ -263,15 +265,15 @@ export function createInstall({ api, S, errText, refresh, setTab, hooks = () => 
         } });
       return;
     }
-    const dlg = formSheet({ title: t('install.add.title'), intro: t('install.add.p'), submit: t('install.add.submit'),
-      fields: [{ name: 'name', label: t('install.add.name'), max: 80 }, hasEmailField('yes'), { name: 'email', type: 'email', label: t('install.add.email'), lower: true, max: 120 },
+    formSheet({ title: t('install.add.title'), intro: t('install.add.p'), submit: t('install.add.submit'),
+      // A personal email is required (7 Dec 2026): the data buyer pays only hours recorded under the worker's own account.
+      fields: [{ name: 'name', label: t('install.add.name'), max: 80 }, { name: 'email', type: 'email', label: t('install.add.email'), hint: t('install.add.email.hint'), lower: true, max: 120 },
         { name: 'phone', type: 'select', label: t('install.add.phone'), value: 'yes', options: [{ value: 'yes', label: t('install.add.phone.yes') }, { value: 'no', label: t('install.add.phone.no') }] }],
       onSubmit: async (v) => {
         view = await write('POST', `install/${encodeURIComponent(siteId)}/workers`, { id, ...workerAddBody(v, false) });
         render(true); toast(t('install.add.done', { name: v.name })); refresh(false);
         setTimeout(() => openWorker(id), reduce ? 0 : 260);   // the sheet leaves, then their own screen: the consent is next
       } });
-    emailFollows(dlg);
   }
 
   // ---- one worker ----
@@ -575,7 +577,7 @@ export function createInstall({ api, S, errText, refresh, setTab, hooks = () => 
     if (!w || !ctl(w).edit) return;
     const legacy = !!view.site.legacy;
     const dlg = formSheet({ title: t('install.w.edit.title'), intro: t('install.w.edit.p'), submit: t('install.w.edit.submit'),
-      fields: [{ name: 'name', label: t('install.add.name'), value: w.name, max: 80 }, legacy ? null : hasEmailField(w.noEmail ? 'no' : 'yes'),
+      fields: [{ name: 'name', label: t('install.add.name'), value: w.name, max: 80 }, legacy && w.noEmail ? hasEmailField('no') : null,
         { name: 'email', type: 'email', label: t(legacy ? 'install.add.email.opt' : 'install.add.email'), value: w.email || '', lower: true, max: 120 }].filter(Boolean),
       onSubmit: async (v) => { view = await write('POST', `worker/${encodeURIComponent(w.id)}/edit`, workerEditBody(v, legacy)); render(true); toast(t('install.w.edited')); refresh(false); } });
     emailFollows(dlg);
